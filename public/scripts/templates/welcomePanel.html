@@ -1,7 +1,8 @@
 <div class="welcomePanel">
-    <div class="welcomeHeaderTitle">
-        <img src="img/logo.png" alt="SillyTavern Logo" data-i18n="[alt]SillyTavern Logo" class="welcomeHeaderLogo">
-        <span class="welcomeHeaderVersionDisplay">{{version}}</span>
+    <!-- [STC-MOD] 原 welcomeHeaderTitle 行（logo + 版本号 + 折叠/设置按钮）已整体移除：
+         logo 与版本号删除；折叠/设置图标按钮移入下方 welcomeHeader 行最左侧（与"临时聊天"同一水平线）。
+         布局配合 css/stc-cloud-ui.css 末尾的 [STC-MOD] 欢迎面板段落。 -->
+    <div class="welcomeHeader">
         <div class="mes_button showRecentChats" title="Show recent chats" data-i18n="[title]Show recent chats">
             <i class="fa-solid fa-circle-chevron-down fa-fw fa-lg"></i>
         </div>
@@ -11,25 +12,11 @@
         <div class="mes_button hideRecentChats" title="Hide recent chats" data-i18n="[title]Hide recent chats">
             <i class="fa-solid fa-circle-xmark fa-fw fa-lg"></i>
         </div>
-    </div>
-    <div class="welcomeHeader">
         <div class="recentChatsTitle" data-i18n="Recent Chats">
             Recent Chats
         </div>
         <div class="welcomeShortcuts">
-            <a class="menu_button menu_button_icon" target="_blank" href="https://docs.sillytavern.app/">
-                <i class="fa-solid fa-question-circle"></i>
-                <span data-i18n="Docs">Docs</span>
-            </a>
-            <a class="menu_button menu_button_icon" target="_blank" href="https://github.com/SillyTavern/SillyTavern">
-                <i class="fa-brands fa-github"></i>
-                <span data-i18n="GitHub">GitHub</span>
-            </a>
-            <a class="menu_button menu_button_icon" target="_blank" href="https://discord.gg/sillytavern">
-                <i class="fa-brands fa-discord"></i>
-                <span data-i18n="Discord">Discord</span>
-            </a>
-            <span class="welcomeShortcutsSeparator">&vert;</span>
+            <!-- [STC-MOD] 官方 文档/GitHub/Discord 外链按钮及分隔符已移除，仅保留临时聊天按钮 -->
             <button class="openTemporaryChat menu_button menu_button_icon">
                 <i class="fa-solid fa-comment-dots"></i>
                 <span data-i18n="Temporary Chat">Temporary Chat</span>

@@ -1,3 +1,5 @@
+import { DOMPurify, showdown } from '../lib.js';
+import { decodeStyleTags, encodeStyleTags } from './chats.js';
 import {
     addOneMessage,
     characters,
@@ -244,7 +246,15 @@ export async function openWelcomeScreen({ force = false, expand = false } = {}) 
 
     await sendWelcomePanel(recentChats, expand);
     await unshallowPermanentAssistant();
-    sendAssistantMessage();
+    // [STC-MOD] Admin-configured welcome content renders as a standalone content area,
+    // replacing the assistant greeting message entirely (no avatar / name / timestamp
+    // bubble). Falls back to the official message when unset / on any error.
+    const stcWelcomeContent = await getStcWelcomeMessage();
+    if (stcWelcomeContent) {
+        sendStcWelcomeContent(stcWelcomeContent);
+    } else {
+        sendAssistantMessage();
+    }
     sendWelcomePrompt();
 }
 
@@ -275,6 +285,88 @@ function getAssistantGreeting(character) {
     }
 
     return getRegexedString(character.first_mes || '', regex_placement.AI_OUTPUT, { depth: 0 }) || defaultGreeting;
+}
+
+/**
+ * [STC-MOD] Fetches the admin-configured welcome content (Markdown / sanitized HTML)
+ * from the STC sidecar. Returns null when unset or on any failure, so the official
+ * welcome screen below keeps working.
+ * @returns {Promise<string|null>}
+ */
+async function getStcWelcomeMessage() {
+    try {
+        const response = await fetch('/api/stc/welcome-message/current', { headers: getRequestHeaders() });
+        if (!response.ok) return null;
+        const data = await response.json();
+        return typeof data.content === 'string' && data.content.trim() ? data.content : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * [STC-MOD] Converts admin welcome content (Markdown / HTML) into sanitized card HTML.
+ * - Strips a full HTML document skeleton (doctype / html / head / meta / title / link /
+ *   body wrappers): showdown would otherwise wrap those lines into a stray
+ *   `<p><br>…<br></p>` that renders as a large blank block at the top of the card.
+ * - Style tags follow the official message pipeline (encodeStyleTags → DOMPurify with
+ *   MESSAGE_SANITIZE → decodeStyleTags with a selector prefix), so admin `<style>`
+ *   blocks only apply inside the content card instead of leaking page-wide.
+ * KEEP IN SYNC with the admin panel preview: stc-admin-panel/admin-panel.js → renderWelcomePreview.
+ * @param {string} content Raw admin-configured content
+ * @returns {string} Sanitized HTML
+ */
+function renderStcWelcomeHtml(content) {
+    const stripped = content
+        .replace(/<!DOCTYPE[^>]*>/gi, '')
+        .replace(/<\/?(?:html|head|body)[^>]*>/gi, '')
+        .replace(/<meta[^>]*>/gi, '')
+        .replace(/<link[^>]*>/gi, '')
+        .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '')
+        // 剥离 <style> 块内的 CSS 注释：css 解析器（@adobe/css-tools）会把注释解析为
+        // 无 value 的 comment 节点混入 declarations，官方 decodeStyleTags 的媒体过滤
+        // （declaration.value.includes）会对其抛 TypeError（"CSS ERROR:..."），整个样式块报废
+        .replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (_, cssText) => `<style>${cssText.replace(/\/\*[\s\S]*?\*\//g, '')}</style>`)
+        .trim();
+    const converter = new showdown.Converter({
+        emoji: true,
+        literalMidWordUnderscores: true,
+        parseImgDimensions: true,
+        tables: true,
+        underline: true,
+        simpleLineBreaks: true,
+        strikethrough: true,
+        disableForced4SpacesIndentedSublists: true,
+    });
+    let html = encodeStyleTags(converter.makeHtml(stripped));
+    html = DOMPurify.sanitize(html, {
+        MESSAGE_SANITIZE: true,
+        ADD_TAGS: ['custom-style'],
+    });
+    html = decodeStyleTags(html, { prefix: '.stcWelcomeContent ' });
+    // Collapse paragraphs that hold nothing but whitespace / line breaks
+    return html.replace(/<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, '').trim();
+}
+
+/**
+ * [STC-MOD] Renders the admin-configured welcome content as a standalone content area
+ * appended to #chat, in place of the official assistant greeting message (no avatar /
+ * name / timestamp chat bubble). See renderStcWelcomeHtml for the conversion pipeline.
+ * @param {string} content Raw admin-configured content
+ */
+function sendStcWelcomeContent(content) {
+    const chatElement = document.getElementById('chat');
+    if (!chatElement) {
+        console.error('Chat element not found');
+        return;
+    }
+    const container = document.createElement('div');
+    // ⚠ 此 id 属于展示端；管理面板编辑器 textarea 必须用别的 id（stc-welcome-input），
+    // 否则 getElementById 会命中本 div（无 .value），导致管理面板保存的内容永远为空。
+    container.id = 'stc-welcome-content';
+    container.classList.add('stcWelcomeContent');
+    container.innerHTML = renderStcWelcomeHtml(content);
+    chatElement.append(container);
 }
 
 function sendAssistantMessage() {
